@@ -1,0 +1,15 @@
+# Argo CD Helm values (small, local setup)
+configs:
+  params:
+    server.insecure: true        # TLS is not needed inside this local lab
+
+server:
+  ingress:
+    enabled: true
+    ingressClassName: traefik    # k3s comes with Traefik
+    hostname: argocd.127.0.0.1.nip.io
+
+dex:
+  enabled: false                 # no SSO needed
+notifications:
+  enabled: false

@@ -34,8 +34,23 @@ flowchart LR
 | --- | --- |
 | `README.md` | This guide: setup steps, screenshots, issues faced |
 | `docs/screenshots/` | Screenshots of each step (system date/time visible) |
+| `terraform/versions.tf` | Terraform version and the Docker Hub provider |
+| `terraform/variables.tf` | All settings (network range, VM size, Docker Hub user) |
+| `terraform/network.tf` | The "VPC + subnet": a VirtualBox NAT network with DHCP and port forwards |
+| `terraform/vm.tf` | Downloads Ubuntu 24.04 and creates/starts the VM (like EC2) |
+| `terraform/registry.tf` | Docker Hub repositories for the backend and frontend images |
+| `terraform/outputs.tf` | SSH command, app URL and registry names printed after apply |
+| `terraform/terraform.tfvars.example` | Example values file (copy to `terraform.tfvars`) |
+| `ansible/ansible.cfg` | Ansible settings (which inventory to use) |
+| `ansible/inventory.ini` | The server Ansible manages: the VM on `127.0.0.1:2222` |
+| `ansible/group_vars/all.yml` | Variables, e.g. the GitOps repository URL |
+| `ansible/playbooks/k3s.yml` | Installs Kubernetes (k3s) and Helm on the VM |
+| `ansible/playbooks/argocd.yml` | Installs Argo CD with Helm and adds the GitOps repository access |
+| `ansible/templates/argocd-values.yaml` | Argo CD Helm settings (ingress, small setup) |
+| `ansible/templates/gitops-repo-secret.yaml.j2` | Argo CD repository secret (SSH deploy key) |
+| `.gitignore` | Keeps Terraform state, downloads and keys out of git |
 
-_More folders (`terraform/`, `ansible/`, `helm/`) are added in later steps._
+_The `helm/` folder is added in a later step._
 
 ## Setup steps
 
@@ -75,6 +90,71 @@ The browser request goes to the frontend (nginx), nginx sends `/api/` to the bac
 
 ![App running locally](docs/screenshots/02-app-local.png)
 
-## Issues faced
+### Step 3 – Install the tools
 
-_Filled in as I go._
+Installed Terraform (HashiCorp apt repo) and Ansible (Ubuntu repo) on the laptop,
+and created a Docker Hub access token (stored only as an environment variable / GitHub secret).
+
+```bash
+sudo apt install -y terraform ansible
+terraform version   # Terraform v1.17.3
+ansible --version   # ansible [core 2.16.3]
+```
+
+![Tools installed](docs/screenshots/03-tools-installed.png)
+
+### Step 4 – Create the infrastructure with Terraform
+
+Terraform creates the local "cloud": a VirtualBox NAT network (VPC + subnet `10.10.0.0/24`),
+an Ubuntu 24.04 VM (4 CPU, 6 GB RAM) and two Docker Hub repositories (container registry).
+
+```bash
+cd terraform
+cp terraform.tfvars.example terraform.tfvars   # set dockerhub_username
+read -s DOCKER_PASSWORD && export DOCKER_PASSWORD   # Docker Hub token, hidden
+terraform init
+terraform plan
+terraform apply
+```
+
+Plan: 5 resources to add.
+
+![Terraform plan](docs/screenshots/04-terraform-plan.png)
+
+Apply complete. The VM is running at `10.10.0.4` and SSH is reachable on `127.0.0.1:2222`.
+
+![Terraform apply](docs/screenshots/05-terraform-apply.png)
+
+### Step 5 – Install Kubernetes and Argo CD with Ansible
+
+Ansible connects to the VM over SSH (`127.0.0.1:2222`) and installs everything.
+
+Created a read-only **deploy key** for Argo CD and added the public key to the `devops-gitops` repository
+(Settings → Deploy keys). The private key stays only in `ansible/keys/` (not committed).
+
+```bash
+cd ansible
+ssh-keygen -t ed25519 -N "" -C "argocd" -f keys/argocd_deploy_key
+```
+
+![Deploy key](docs/screenshots/06-deploy-key.png)
+
+Install k3s and Helm, then use `kubectl` from the laptop:
+
+```bash
+ansible all -m ping
+ansible-playbook playbooks/k3s.yml
+export KUBECONFIG=$PWD/kubeconfig
+kubectl get nodes
+```
+
+![k3s installed](docs/screenshots/07-k3s-installed.png)
+
+Install Argo CD with Helm and add the GitOps repository secret:
+
+```bash
+ansible-playbook playbooks/argocd.yml
+kubectl get pods -n argocd
+```
+
+![Argo CD installed](docs/screenshots/08-argocd-installed.png)

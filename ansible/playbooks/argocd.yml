@@ -1,0 +1,35 @@
+# Install Argo CD with Helm and give it access to the GitOps repository
+- name: Install Argo CD
+  hosts: k8s
+  become: true
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+
+  tasks:
+    - name: Add the Argo Helm repository
+      command: helm repo add argo https://argoproj.github.io/argo-helm --force-update
+
+    - name: Copy Argo CD values file to the VM
+      copy:
+        src: ../templates/argocd-values.yaml
+        dest: /tmp/argocd-values.yaml
+
+    - name: Install / upgrade Argo CD
+      command: >
+        helm upgrade --install argocd argo/argo-cd
+        --namespace argocd --create-namespace
+        -f /tmp/argocd-values.yaml --wait
+
+    - name: Create the GitOps repository secret (SSH deploy key)
+      template:
+        src: ../templates/gitops-repo-secret.yaml.j2
+        dest: /tmp/gitops-repo-secret.yaml
+        mode: "0600"
+
+    - name: Apply the repository secret
+      command: kubectl apply -f /tmp/gitops-repo-secret.yaml
+
+    - name: Remove the secret file from the VM
+      file:
+        path: /tmp/gitops-repo-secret.yaml
+        state: absent

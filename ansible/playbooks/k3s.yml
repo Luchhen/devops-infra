@@ -1,0 +1,25 @@
+# Install Kubernetes (k3s) and Helm on the VM
+- name: Install k3s
+  hosts: k8s
+  become: true
+
+  tasks:
+    - name: Install k3s (single node)
+      shell: curl -sfL https://get.k3s.io | INSTALL_K3S_EXEC="--write-kubeconfig-mode 644 --tls-san 127.0.0.1" sh -
+      args:
+        creates: /usr/local/bin/k3s          # skip if already installed
+
+    - name: Wait until the node is Ready
+      command: kubectl wait --for=condition=Ready node --all --timeout=180s
+      changed_when: false
+
+    - name: Install Helm
+      shell: curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+      args:
+        creates: /usr/local/bin/helm
+
+    - name: Copy kubeconfig to the laptop (to use kubectl from the laptop)
+      fetch:
+        src: /etc/rancher/k3s/k3s.yaml
+        dest: ../kubeconfig
+        flat: true

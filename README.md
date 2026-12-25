@@ -52,6 +52,29 @@ git clone https://github.com/Luchhen/devops-gitops.git
 
 ![GitHub repositories](docs/screenshots/01-github-repos.png)
 
+### Step 2 – Test the app locally with Docker Compose
+
+Before Kubernetes, I checked that both images build and work together on my laptop.
+
+```bash
+cd devops-app
+docker compose up --build -d
+docker compose ps
+curl -s localhost:8080/api/hello
+```
+
+Result:
+
+```
+backend   running   5000/tcp
+frontend  running   0.0.0.0:8080->8080/tcp
+{"env":"local","message":"Hello from the backend","pod":"901fbf33138a","version":"dev"}
+```
+
+The browser request goes to the frontend (nginx), nginx sends `/api/` to the backend, and the backend answers.
+
+![App running locally](docs/screenshots/02-app-local.png)
+
 ## Issues faced
 
 _Filled in as I go._

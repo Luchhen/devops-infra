@@ -1,0 +1,9 @@
+# Terraform working files (never commit state or downloads)
+terraform/.terraform/
+terraform/.cache/
+terraform/*.tfstate*
+terraform/terraform.tfvars
+# Ansible / keys
+*.pem
+ansible/keys/
+kubeconfig

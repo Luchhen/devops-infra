@@ -32,7 +32,7 @@ flowchart LR
 
 | File / folder | What it is |
 | --- | --- |
-| `README.md` | This guide: setup steps, screenshots, issues faced |
+| `README.md` | This guide: setup steps and screenshots |
 | `docs/screenshots/` | Screenshots of each step (system date/time visible) |
 | `terraform/versions.tf` | Terraform version and the Docker Hub provider |
 | `terraform/variables.tf` | All settings (network range, VM size, Docker Hub user) |
@@ -45,10 +45,11 @@ flowchart LR
 | `ansible/inventory.ini` | The server Ansible manages: the VM on `127.0.0.1:2222` |
 | `ansible/group_vars/all.yml` | Variables, e.g. the GitOps repository URL |
 | `ansible/playbooks/k3s.yml` | Installs Kubernetes (k3s) and Helm on the VM |
-| `ansible/playbooks/argocd.yml` | Installs Argo CD with Helm and adds the GitOps repository access |
+| `ansible/playbooks/argocd.yml` | Installs Argo CD with Helm, adds the GitOps repository access, creates the Grafana secret and applies the root app |
 | `ansible/templates/argocd-values.yaml` | Argo CD Helm settings (ingress, small setup) |
 | `ansible/templates/root-app.yaml` | Root Argo CD application, applied once to start GitOps |
 | `ansible/templates/gitops-repo-secret.yaml.j2` | Argo CD repository secret (SSH deploy key) |
+| `ansible/templates/grafana-admin-secret.yaml.j2` | Grafana admin login secret (random password, kept only on the laptop) |
 | `helm/devops-app/Chart.yaml` | Chart name and version |
 | `helm/devops-app/values.yaml` | Default settings: images, replicas, resources, ingress host, HPA, PDB |
 | `helm/devops-app/templates/deployment.yaml` | Backend and frontend Deployments (probes, env, log volume) |
@@ -247,3 +248,53 @@ The app is running:
 | --- | --- |
 | staging | http://app-staging.127.0.0.1.nip.io:8081 |
 | production | http://app.127.0.0.1.nip.io:8081 |
+
+### Step 9 – Monitoring with Argo CD (Prometheus, Grafana, Loki, Alloy)
+
+Monitoring is deployed the same GitOps way: three more applications in `devops-gitops/argocd/apps/`,
+with their settings in `devops-gitops/monitoring/`.
+
+| Application | Chart | Job |
+| --- | --- | --- |
+| `monitoring-prometheus` | kube-prometheus-stack | Prometheus stores metrics, Grafana shows them |
+| `monitoring-loki` | loki | Stores logs |
+| `monitoring-alloy` | alloy | Collects pod stdout logs, the app log file and app metrics |
+
+How the data flows:
+
+```mermaid
+flowchart LR
+  A[App pods] -- stdout logs --> AL[Alloy]
+  A -- /var/log/app/app.log --> AL
+  A -- /metrics --> AL
+  AL -- logs --> L[Loki]
+  AL -- metrics --> P[Prometheus]
+  L --> G[Grafana]
+  P --> G
+```
+
+The Grafana password is not in Git. Ansible creates a random password, keeps it in
+`ansible/keys/grafana_admin_password` (ignored by git) and stores it as a Kubernetes Secret.
+
+```bash
+cd ansible
+ansible-playbook playbooks/argocd.yml     # creates the Grafana secret
+```
+
+All applications are synced:
+
+![Monitoring applications](docs/screenshots/16-monitoring-apps.png)
+
+Grafana: http://grafana.127.0.0.1.nip.io:8081 (user `admin`).
+
+Pod stdout logs in Loki – `{namespace="staging", container="backend"}`:
+
+![Loki stdout logs](docs/screenshots/17-loki-stdout-logs.png)
+
+App log file in Loki – `{job="app-log-file"}`:
+
+![Loki file logs](docs/screenshots/18-loki-file-logs.png)
+
+App metrics in Prometheus – `sum by (namespace) (app_requests_total)`:
+
+![Prometheus metrics](docs/screenshots/19-prometheus-metrics.png)

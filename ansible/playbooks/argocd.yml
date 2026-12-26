@@ -33,3 +33,11 @@
       file:
         path: /tmp/gitops-repo-secret.yaml
         state: absent
+
+    - name: Copy the root application to the VM
+      copy:
+        src: ../templates/root-app.yaml
+        dest: /tmp/root-app.yaml
+
+    - name: Apply the root application (Argo CD takes over from here)
+      command: kubectl apply -f /tmp/root-app.yaml

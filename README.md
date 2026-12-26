@@ -47,6 +47,7 @@ flowchart LR
 | `ansible/playbooks/k3s.yml` | Installs Kubernetes (k3s) and Helm on the VM |
 | `ansible/playbooks/argocd.yml` | Installs Argo CD with Helm and adds the GitOps repository access |
 | `ansible/templates/argocd-values.yaml` | Argo CD Helm settings (ingress, small setup) |
+| `ansible/templates/root-app.yaml` | Root Argo CD application, applied once to start GitOps |
 | `ansible/templates/gitops-repo-secret.yaml.j2` | Argo CD repository secret (SSH deploy key) |
 | `helm/devops-app/Chart.yaml` | Chart name and version |
 | `helm/devops-app/values.yaml` | Default settings: images, replicas, resources, ingress host, HPA, PDB |
@@ -182,3 +183,40 @@ helm template demo helm/devops-app | grep -E '^kind:'
 ```
 
 ![Helm chart](docs/screenshots/10-helm-chart.png)
+
+### Step 7 – CI/CD pipeline with GitHub Actions
+
+The pipeline is in [devops-app/.github/workflows/ci-cd.yml](https://github.com/Luchhen/devops-app/blob/main/.github/workflows/ci-cd.yml).
+
+| Git branch | Environment |
+| --- | --- |
+| `develop` or `staging` | staging |
+| `main` or `prod` | production |
+
+What it does: detect the environment from the branch → build both images → push them to Docker Hub
+with the commit ID as tag → update the tag in `devops-gitops/environments/<env>/values.yaml`.
+
+Setup:
+- Created a second deploy key on `devops-gitops`, **with write access**, for the pipeline.
+- Created a Docker Hub token (Read & Write) for the pipeline.
+- Created two GitHub Environments in `devops-app`: `staging` and `production`, each with the **same names**:
+  variables `DOCKERHUB_USERNAME`, `GITOPS_REPO` and secrets `DOCKERHUB_TOKEN`, `GITOPS_DEPLOY_KEY`.
+
+![GitHub Environment](docs/screenshots/11-github-environment.png)
+
+Push to `main` → production run:
+
+![Production pipeline](docs/screenshots/12-pipeline-production.png)
+
+Push to `develop` → staging run:
+
+```bash
+git checkout -b develop
+git push -u origin develop
+```
+
+![Staging pipeline](docs/screenshots/13-pipeline-staging.png)
+
+The pipeline wrote the new image tags into the GitOps repo:
+
+![GitOps commits](docs/screenshots/14-gitops-commits.png)

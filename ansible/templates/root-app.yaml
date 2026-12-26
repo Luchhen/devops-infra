@@ -1,0 +1,21 @@
+# Root application ("app of apps").
+# Applied once by Ansible. It watches argocd/apps/ and creates every
+# Argo CD Application it finds there (app staging/production, monitoring).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: git@github.com:Luchhen/devops-gitops.git
+    targetRevision: main
+    path: argocd/apps
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true      # delete what was removed from Git
+      selfHeal: true   # undo manual changes in the cluster

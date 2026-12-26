@@ -48,9 +48,15 @@ flowchart LR
 | `ansible/playbooks/argocd.yml` | Installs Argo CD with Helm and adds the GitOps repository access |
 | `ansible/templates/argocd-values.yaml` | Argo CD Helm settings (ingress, small setup) |
 | `ansible/templates/gitops-repo-secret.yaml.j2` | Argo CD repository secret (SSH deploy key) |
+| `helm/devops-app/Chart.yaml` | Chart name and version |
+| `helm/devops-app/values.yaml` | Default settings: images, replicas, resources, ingress host, HPA, PDB |
+| `helm/devops-app/templates/deployment.yaml` | Backend and frontend Deployments (probes, env, log volume) |
+| `helm/devops-app/templates/service.yaml` | Services for backend and frontend |
+| `helm/devops-app/templates/ingress.yaml` | Ingress: opens the frontend on a host name |
+| `helm/devops-app/templates/hpa.yaml` | HorizontalPodAutoscaler for both (CPU based) |
+| `helm/devops-app/templates/pdb.yaml` | PodDisruptionBudget for both |
 | `.gitignore` | Keeps Terraform state, downloads and keys out of git |
 
-_The `helm/` folder is added in a later step._
 
 ## Setup steps
 
@@ -158,3 +164,21 @@ kubectl get pods -n argocd
 ```
 
 ![Argo CD installed](docs/screenshots/08-argocd-installed.png)
+
+Argo CD UI: http://argocd.127.0.0.1.nip.io:8081 (user `admin`, password from the
+`argocd-initial-admin-secret`). The GitOps repository connects with the deploy key:
+
+![Argo CD repository connected](docs/screenshots/09-argocd-repo.png)
+
+### Step 6 – Helm chart for the app
+
+The chart `helm/devops-app` creates the backend and frontend **Deployments**, **Services**,
+an **Ingress**, **HPA** and **PodDisruptionBudget**. Staging and production use the same chart
+with different values (from the GitOps repo).
+
+```bash
+helm lint helm/devops-app
+helm template demo helm/devops-app | grep -E '^kind:'
+```
+
+![Helm chart](docs/screenshots/10-helm-chart.png)

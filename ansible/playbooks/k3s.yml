@@ -23,3 +23,10 @@
         src: /etc/rancher/k3s/k3s.yaml
         dest: ../kubeconfig
         flat: true
+
+    - name: Make the kubeconfig private on the laptop
+      file:
+        path: "{{ playbook_dir }}/../kubeconfig"
+        mode: "0600"
+      delegate_to: localhost
+      become: false

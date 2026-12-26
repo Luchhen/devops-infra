@@ -1,0 +1,37 @@
+# Default values. Staging / production override these in the GitOps repo.
+
+appEnv: staging
+
+backend:
+  image:
+    repository: luchhen2025/devops-backend
+    tag: latest
+  replicas: 2
+  port: 5000
+
+frontend:
+  image:
+    repository: luchhen2025/devops-frontend
+    tag: latest
+  replicas: 2
+  port: 8080
+
+# CPU/memory per pod (HPA needs CPU requests to work)
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 200m
+    memory: 128Mi
+
+ingress:
+  host: app-staging.127.0.0.1.nip.io
+
+hpa:
+  minReplicas: 2
+  maxReplicas: 4
+  cpuPercent: 70
+
+pdb:
+  minAvailable: 1

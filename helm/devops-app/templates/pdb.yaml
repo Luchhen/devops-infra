@@ -1,0 +1,13 @@
+# PodDisruptionBudget: keep at least 1 pod running during node maintenance
+{{- range $name := list "backend" "frontend" }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $.Release.Name }}-{{ $name }}
+spec:
+  minAvailable: {{ $.Values.pdb.minAvailable }}
+  selector:
+    matchLabels:
+      app: {{ $.Release.Name }}-{{ $name }}
+{{- end }}

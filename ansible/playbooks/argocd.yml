@@ -34,6 +34,23 @@
         path: /tmp/gitops-repo-secret.yaml
         state: absent
 
+    - name: Create the monitoring namespace
+      shell: kubectl create namespace monitoring --dry-run=client -o yaml | kubectl apply -f -
+
+    - name: Create the Grafana admin secret (random password)
+      template:
+        src: ../templates/grafana-admin-secret.yaml.j2
+        dest: /tmp/grafana-admin-secret.yaml
+        mode: "0600"
+
+    - name: Apply the Grafana admin secret
+      command: kubectl apply -f /tmp/grafana-admin-secret.yaml
+
+    - name: Remove the Grafana secret file from the VM
+      file:
+        path: /tmp/grafana-admin-secret.yaml
+        state: absent
+
     - name: Copy the root application to the VM
       copy:
         src: ../templates/root-app.yaml

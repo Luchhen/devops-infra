@@ -66,7 +66,7 @@ kubectl get applications -n argocd                  # all Synced / Healthy
 | Deploy to staging | push to `develop` (or `staging`) in `devops-app` |
 | Deploy to production | merge into `main` (or `prod`) and push |
 | Roll back | `git revert` the "Deploy …" commit in `devops-gitops` and push |
-| Remove everything | `cd terraform && terraform destroy` |
+| Remove everything | `cd terraform && terraform destroy` (also deletes the Docker Hub repositories) |
 
 | URL | Login |
 | --- | --- |

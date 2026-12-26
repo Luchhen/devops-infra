@@ -220,3 +220,30 @@ git push -u origin develop
 The pipeline wrote the new image tags into the GitOps repo:
 
 ![GitOps commits](docs/screenshots/14-gitops-commits.png)
+
+### Step 8 – Deploy the app with Argo CD (app of apps)
+
+Ansible applies one **root** application ([ansible/templates/root-app.yaml](ansible/templates/root-app.yaml)).
+It watches the folder `argocd/apps/` in the GitOps repo and creates every application it finds there:
+
+| Application | Deploys | Namespace |
+| --- | --- | --- |
+| `root` | everything in `devops-gitops/argocd/apps/` | argocd |
+| `app-staging` | Helm chart `helm/devops-app` + `environments/staging/values.yaml` | staging |
+| `app-production` | Helm chart `helm/devops-app` + `environments/production/values.yaml` | production |
+
+All applications sync automatically (`prune` + `selfHeal`), so Git is the only place to change anything.
+
+```bash
+cd ansible
+ansible-playbook playbooks/argocd.yml
+```
+
+![Argo CD applications](docs/screenshots/15-argocd-apps.png)
+
+The app is running:
+
+| Environment | URL |
+| --- | --- |
+| staging | http://app-staging.127.0.0.1.nip.io:8081 |
+| production | http://app.127.0.0.1.nip.io:8081 |

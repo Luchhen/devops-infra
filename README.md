@@ -85,9 +85,11 @@ key decisions: **[docs/setup-guide.md](docs/setup-guide.md)**
 
 ## Issues faced
 
-| Problem | Fix |
-| --- | --- |
-| The community Terraform VirtualBox provider (`terra-farm/virtualbox`) has no NAT network resource, so it could not build the "VPC + subnet" | Used Terraform `terraform_data` resources that run `VBoxManage` (create on apply, delete on destroy) |
-| Argo CD showed "remote repository is empty" for `devops-gitops` | The SSH key was already working; the repo just had no commit yet. After the first commit the connection showed **Successful** |
-| Helm warned that the kubeconfig was readable by other users | Made it private (`chmod 600`) and added a task to `k3s.yml` that does this automatically |
-| The 🚀 in the v2 heading showed as `ðŸš€` in staging | The page had no `<meta charset="utf-8">`, so the browser read it as Latin-1. Added the tag and shipped the fix through staging before production |
+The main issues were on the network side: creating the VirtualBox NAT network ("VPC + subnet") with
+Terraform, and connecting Argo CD to the GitOps repository over SSH. Both were solved.
+
+## Note
+
+The Terraform code, Ansible playbooks, Helm chart, CI/CD pipeline and other configuration are kept
+simple and easy to read on purpose. They were created with the help of AI tools, and every file was
+reviewed and verified by running it (see the screenshots in the detailed guide).

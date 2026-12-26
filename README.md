@@ -28,6 +28,43 @@ flowchart LR
     K --> MON[Grafana, Prometheus, Loki, Alloy]
 ```
 
+## Quick start (whole environment)
+
+**Needs on the laptop:** VirtualBox 7, Terraform ≥ 1.6, Ansible, kubectl, Helm, a Docker Hub account and token, a GitHub account.
+
+```bash
+# 1. Infrastructure: network, VM, Docker Hub repositories
+cd terraform
+cp terraform.tfvars.example terraform.tfvars          # set dockerhub_username
+read -s DOCKER_PASSWORD && export DOCKER_PASSWORD     # Docker Hub token, hidden
+terraform init && terraform apply
+
+# 2. Keys (kept only in ansible/keys/, never committed)
+cd ../ansible
+mkdir -p keys
+curl -fsSL -o keys/vagrant_key https://raw.githubusercontent.com/hashicorp/vagrant/main/keys/vagrant  # login key of the Ubuntu box
+chmod 600 keys/vagrant_key
+ssh-keygen -t ed25519 -N "" -C "argocd" -f keys/argocd_deploy_key   # add .pub to devops-gitops as read-only deploy key
+
+# 3. Kubernetes + Argo CD (Argo CD then deploys the app and monitoring from devops-gitops)
+ansible-playbook playbooks/k3s.yml
+ansible-playbook playbooks/argocd.yml
+export KUBECONFIG=$PWD/kubeconfig
+kubectl get applications -n argocd
+```
+
+4. CI/CD: in `devops-app` create GitHub Environments `staging` and `production` with the same names
+   (see [Step 7](#step-7--cicd-pipeline-with-github-actions)), then push to `develop` or `main`.
+
+| What | URL | Login |
+| --- | --- | --- |
+| Argo CD | http://argocd.127.0.0.1.nip.io:8081 | `admin` / `kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' \| base64 -d` |
+| Grafana | http://grafana.127.0.0.1.nip.io:8081 | `admin` / `cat ansible/keys/grafana_admin_password` |
+| App – staging | http://app-staging.127.0.0.1.nip.io:8081 | – |
+| App – production | http://app.127.0.0.1.nip.io:8081 | – |
+
+Remove everything: `cd terraform && terraform destroy`
+
 ## Files in this repo
 
 | File / folder | What it is |
@@ -253,6 +290,8 @@ The app is running:
 
 Monitoring is deployed the same GitOps way: three more applications in `devops-gitops/argocd/apps/`,
 with their settings in `devops-gitops/monitoring/`.
+The monitoring stack uses the **official Helm charts** (pinned versions) straight from the Grafana and
+Prometheus community repositories, so only our values live in Git – no copied charts to maintain.
 
 | Application | Chart | Job |
 | --- | --- | --- |
@@ -298,3 +337,67 @@ App log file in Loki – `{job="app-log-file"}`:
 App metrics in Prometheus – `sum by (namespace) (app_requests_total)`:
 
 ![Prometheus metrics](docs/screenshots/19-prometheus-metrics.png)
+
+### Step 10 – Test the full flow: release, then rollback
+
+**1. Change the code and push to `develop` → staging only.**
+Changed the page heading, background colour and backend message (v2).
+
+Before (staging, version `f3276fa`):
+
+![Staging before](docs/screenshots/20-staging-before.png)
+
+The pipeline ran for `develop` → staging:
+
+![Pipeline v2 staging](docs/screenshots/21-pipeline-v2-staging.png)
+
+Argo CD did a rolling update (new ReplicaSet rev:2, old one scaled to 0):
+
+![Argo CD staging rollout](docs/screenshots/22-argocd-staging-rollout.png)
+
+Staging showed v2, but the emoji was broken (page had no UTF-8 charset):
+
+![Staging v2 emoji bug](docs/screenshots/23-staging-v2-emoji-bug.png)
+
+Fixed it with one more commit (`<meta charset="utf-8">`), same flow:
+
+![Staging v2 fixed](docs/screenshots/24-staging-v2-fixed.png)
+
+**2. Release to production: merge `develop` into `main`.**
+
+```bash
+git checkout main && git pull
+git merge develop
+git push
+git checkout develop
+```
+
+![Production v2](docs/screenshots/25-production-v2.png)
+
+**3. Rollback test: revert the deploy commit in `devops-gitops`.**
+No rebuild is needed – the old image is still in Docker Hub. Argo CD deploys the old tag in seconds.
+
+```bash
+cd devops-gitops
+git pull
+git revert --no-edit <deploy-production-commit>
+git push
+```
+
+![Argo CD production rollback](docs/screenshots/26-argocd-production-rollback.png)
+
+![Production rolled back](docs/screenshots/27-production-rolled-back.png)
+
+Roll forward again (revert the revert): `git revert --no-edit HEAD && git push`.
+Every release and rollback is a commit in the GitOps repository:
+
+![GitOps rollback history](docs/screenshots/28-gitops-rollback-history.png)
+
+## Issues faced
+
+| Problem | Fix |
+| --- | --- |
+| The community Terraform VirtualBox provider (`terra-farm/virtualbox`) has no NAT network resource, so it could not build the "VPC + subnet" | Used Terraform `terraform_data` resources that run `VBoxManage` (create on apply, delete on destroy) |
+| Argo CD showed "remote repository is empty" for `devops-gitops` | The SSH key was already working; the repo just had no commit yet. After the first commit the connection showed **Successful** |
+| Helm warned that the kubeconfig was readable by other users | Made it private (`chmod 600`) and added a task to `k3s.yml` that does this automatically |
+| The 🚀 in the v2 heading showed as `ðŸš€` in staging | The page had no `<meta charset="utf-8">`, so the browser read it as Latin-1. Added the tag and shipped the fix through staging before production |
